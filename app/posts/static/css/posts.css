@@ -18,3 +18,13 @@
 .post-card .card-img-top {
     object-fit: cover;
 }
+
+.post-tags {
+    font-size: 0.9rem;
+    color: #6c757d;
+}
+
+.post-tag {
+    color: #f0a30a;
+    font-weight: 600;
+}
