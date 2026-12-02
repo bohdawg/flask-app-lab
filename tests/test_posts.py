@@ -1,6 +1,7 @@
 import unittest
 from datetime import datetime
 from app import create_app, db
+from app.models import User
 from app.posts.models import Post
 
 PREFIX = "/post"
@@ -11,6 +12,7 @@ VALID_DATA = {
     "is_active": "y",
     "publish_date": "2026-11-24T12:00",
     "category": "tech",
+    "author_id": "1",
 }
 
 class PostTestCase(unittest.TestCase):
@@ -21,6 +23,11 @@ class PostTestCase(unittest.TestCase):
         self.client = self.app.test_client()
         with self.app.app_context():
             db.create_all()
+            db.session.add_all([
+                User(username="user1", email="user1@ex.com", password="1234"),
+                User(username="user2", email="user2@ex.com", password="1234")
+            ])
+            db.session.commit()
 
     def tearDown(self):
         """Очищення бази після кожного тесту."""
@@ -53,7 +60,7 @@ class PostTestCase(unittest.TestCase):
         """GET /post/create: є форма з полями."""
         response = self.client.get(f"{PREFIX}/create")
         self.assertEqual(response.status_code, 200)
-        for field in ("title", "content", "is_active", "publish_date", "category"):
+        for field in ("title", "content", "is_active", "publish_date", "category", "author_id"):
             self.assertIn(f'name="{field}"'.encode(), response.data)
 
     def test_create_post(self):
@@ -69,6 +76,13 @@ class PostTestCase(unittest.TestCase):
         self.assertEqual(posts[0].category, "tech")
         self.assertTrue(posts[0].is_active)
         self.assertEqual(posts[0].posted, datetime(2026, 11, 24, 12, 0))
+        self.assertEqual(posts[0].user_id, 1)
+
+    def test_create_post_unknown_author(self):
+        """Автор поза списком: помилка, пост не збережено."""
+        response = self.client.post(f"{PREFIX}/create", data={**VALID_DATA, "author_id": "99"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.get_posts(), [])
 
     def test_create_post_redirect(self):
         """Після створення - redirect на список (PRG)."""
@@ -134,11 +148,12 @@ class PostTestCase(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'value="Test post"', response.data)
         self.assertIn(b'value="2026-11-24T12:00"', response.data)
+        self.assertIn(b"user2</option>", response.data)
 
     def test_update_post(self):
         """POST /post/<id>/update: зміни збережено, redirect, flash."""
         post_id = self.create_post()
-        data = {**VALID_DATA, "title": "Updated title", "publish_date": "2026-12-01T08:30", "category": "news"}
+        data = {**VALID_DATA, "title": "Updated title", "publish_date": "2026-12-01T08:30", "category": "news", "author_id": "2"}
         response = self.client.post(f"{PREFIX}/{post_id}/update", data=data)
         self.assertEqual(response.status_code, 302)
         self.assertTrue(response.headers["Location"].endswith(f"{PREFIX}/{post_id}"))
@@ -147,6 +162,7 @@ class PostTestCase(unittest.TestCase):
         self.assertEqual(post.title, "Updated title")
         self.assertEqual(post.category, "news")
         self.assertEqual(post.posted, datetime(2026, 12, 1, 8, 30))
+        self.assertEqual(post.user_id, 2)
 
     def test_update_post_flash(self):
         """Після редагування на сторінці поста є flash."""

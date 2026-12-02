@@ -19,7 +19,8 @@ def add_post():
             content=form.content.data,
             is_active=form.is_active.data,
             posted=form.publish_date.data,
-            category=form.category.data
+            category=form.category.data,
+            user_id=form.author_id.data
         )
         db.session.add(new_post)
         db.session.commit()
@@ -40,9 +41,11 @@ def edit_post(id):
     form = PostForm(obj=post)  # заповнення форми даними поста
     if request.method == "GET":
         form.publish_date.data = post.posted  # назви атрибутів не співпадають
+        form.author_id.data = post.user_id
     if form.validate_on_submit():
         form.populate_obj(post)  # оновлення об'єкта post з форми
         post.posted = form.publish_date.data
+        post.user_id = form.author_id.data
         db.session.commit()
         flash("Пост оновлено!", "success")
         return redirect(url_for(".detail_post", id=post.id))
