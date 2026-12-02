@@ -2,7 +2,7 @@ from flask import render_template, request, redirect, url_for, flash
 from app import db
 from . import post_bp
 from .forms import PostForm
-from .models import Post
+from .models import Post, Tag
 
 @post_bp.route("/post")
 def all_posts():
@@ -20,7 +20,8 @@ def add_post():
             is_active=form.is_active.data,
             posted=form.publish_date.data,
             category=form.category.data,
-            user_id=form.author_id.data
+            user_id=form.author_id.data,
+            tags=db.session.scalars(db.select(Tag).where(Tag.id.in_(form.tags.data))).all()
         )
         db.session.add(new_post)
         db.session.commit()
@@ -42,10 +43,15 @@ def edit_post(id):
     if request.method == "GET":
         form.publish_date.data = post.posted  # назви атрибутів не співпадають
         form.author_id.data = post.user_id
+        form.tags.data = [tag.id for tag in post.tags]
     if form.validate_on_submit():
-        form.populate_obj(post)  # оновлення об'єкта post з форми
+        post.title = form.title.data
+        post.content = form.content.data
+        post.is_active = form.is_active.data
         post.posted = form.publish_date.data
+        post.category = form.category.data
         post.user_id = form.author_id.data
+        post.tags = db.session.scalars(db.select(Tag).where(Tag.id.in_(form.tags.data))).all()
         db.session.commit()
         flash("Пост оновлено!", "success")
         return redirect(url_for(".detail_post", id=post.id))

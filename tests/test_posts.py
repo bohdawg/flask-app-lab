@@ -2,7 +2,7 @@ import unittest
 from datetime import datetime
 from app import create_app, db
 from app.models import User
-from app.posts.models import Post
+from app.posts.models import Post, Tag
 
 PREFIX = "/post"
 
@@ -25,7 +25,9 @@ class PostTestCase(unittest.TestCase):
             db.create_all()
             db.session.add_all([
                 User(username="user1", email="user1@ex.com", password="1234"),
-                User(username="user2", email="user2@ex.com", password="1234")
+                User(username="user2", email="user2@ex.com", password="1234"),
+                Tag(name="Tech"),
+                Tag(name="Art"),
             ])
             db.session.commit()
 
@@ -55,12 +57,25 @@ class PostTestCase(unittest.TestCase):
         with self.app.app_context():
             return db.session.scalars(db.select(Post)).all()
 
+    def get_post_tags(self, post_id):
+        """Допоміжний метод: назви тегів поста."""
+        with self.app.app_context():
+            post = db.session.get(Post, post_id)
+            return sorted(tag.name for tag in post.tags)
+
+    def add_tag_to_post(self, post_id, tag_id):
+        """Допоміжний метод: додає тег до поста."""
+        with self.app.app_context():
+            post = db.session.get(Post, post_id)
+            post.tags.append(db.session.get(Tag, tag_id))
+            db.session.commit()
+
     # --- US01: створення поста ---
     def test_create_post_page(self):
         """GET /post/create: є форма з полями."""
         response = self.client.get(f"{PREFIX}/create")
         self.assertEqual(response.status_code, 200)
-        for field in ("title", "content", "is_active", "publish_date", "category", "author_id"):
+        for field in ("title", "content", "is_active", "publish_date", "category", "author_id", "tags"):
             self.assertIn(f'name="{field}"'.encode(), response.data)
 
     def test_create_post(self):
@@ -77,18 +92,27 @@ class PostTestCase(unittest.TestCase):
         self.assertTrue(posts[0].is_active)
         self.assertEqual(posts[0].posted, datetime(2026, 11, 24, 12, 0))
         self.assertEqual(posts[0].user_id, 1)
-
-    def test_create_post_unknown_author(self):
-        """Автор поза списком: помилка, пост не збережено."""
-        response = self.client.post(f"{PREFIX}/create", data={**VALID_DATA, "author_id": "99"})
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(self.get_posts(), [])
+        self.assertEqual(self.get_post_tags(posts[0].id), [])
 
     def test_create_post_redirect(self):
         """Після створення - redirect на список (PRG)."""
         response = self.client.post(f"{PREFIX}/create", data=VALID_DATA)
         self.assertEqual(response.status_code, 302)
         self.assertTrue(response.headers["Location"].endswith(PREFIX))
+
+    def test_create_post_with_author_and_tags(self):
+        """Автор і теги з форми зберігаються в БД."""
+        data = {**VALID_DATA, "author_id": "2", "tags": ["1", "2"]}
+        self.client.post(f"{PREFIX}/create", data=data)
+        post = self.get_posts()[0]
+        self.assertEqual(post.user_id, 2)
+        self.assertEqual(self.get_post_tags(post.id), ["Art", "Tech"])
+
+    def test_create_post_unknown_author(self):
+        """Автор поза списком: помилка, пост не збережено."""
+        response = self.client.post(f"{PREFIX}/create", data={**VALID_DATA, "author_id": "99"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.get_posts(), [])
 
     def test_create_post_invalid(self):
         """Занадто короткий заголовок: помилка, пост не збережено."""
@@ -133,12 +157,14 @@ class PostTestCase(unittest.TestCase):
     # --- US03: перегляд поста ---
     def test_view_post_detail(self):
         """GET /post/<id>: повна інформація про пост."""
-        post_id = self.create_post(title="Detailed post", content="Full content")
+        post_id = self.create_post(title="Detailed post", content="Full content", user_id=1)
+        self.add_tag_to_post(post_id, 1)
         response = self.client.get(f"{PREFIX}/{post_id}")
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Detailed post", response.data)
         self.assertIn(b"Full content", response.data)
-        self.assertIn(b"tech", response.data)
+        self.assertIn(b"user1", response.data)
+        self.assertIn(b"Tech", response.data)
 
     # --- US04: редагування поста ---
     def test_update_post_page_prefilled(self):
@@ -153,7 +179,8 @@ class PostTestCase(unittest.TestCase):
     def test_update_post(self):
         """POST /post/<id>/update: зміни збережено, redirect, flash."""
         post_id = self.create_post()
-        data = {**VALID_DATA, "title": "Updated title", "publish_date": "2026-12-01T08:30", "category": "news", "author_id": "2"}
+        data = {**VALID_DATA, "title": "Updated title", "publish_date": "2026-12-01T08:30",
+                "category": "news", "author_id": "2", "tags": ["2"]}
         response = self.client.post(f"{PREFIX}/{post_id}/update", data=data)
         self.assertEqual(response.status_code, 302)
         self.assertTrue(response.headers["Location"].endswith(f"{PREFIX}/{post_id}"))
@@ -163,6 +190,7 @@ class PostTestCase(unittest.TestCase):
         self.assertEqual(post.category, "news")
         self.assertEqual(post.posted, datetime(2026, 12, 1, 8, 30))
         self.assertEqual(post.user_id, 2)
+        self.assertEqual(self.get_post_tags(post_id), ["Art"])
 
     def test_update_post_flash(self):
         """Після редагування на сторінці поста є flash."""
@@ -196,6 +224,20 @@ class PostTestCase(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("успішно видалено".encode(), response.data)
         self.assertEqual(self.get_posts(), [])
+
+    # --- зв'язки моделей ---
+    def test_user_posts_and_tag_posts(self):
+        """User.posts і Tag.posts повертають пов'язані пости."""
+        first = self.create_post(title="First", user_id=2)
+        second = self.create_post(title="Second", user_id=2)
+        self.add_tag_to_post(first, 1)
+        self.add_tag_to_post(second, 1)
+        with self.app.app_context():
+            user = db.session.get(User, 2)
+            tag = db.session.get(Tag, 1)
+            self.assertEqual(sorted(p.title for p in user.posts), ["First", "Second"])
+            self.assertEqual(sorted(p.title for p in tag.posts), ["First", "Second"])
+            self.assertEqual(db.session.get(Post, first).user.username, "user2")
 
     # --- US06: 404 ---
     def test_404_not_found(self):

@@ -7,7 +7,7 @@
 {% else %}
 <div class="mb-3">
     {{ field.label(class="form-label") }}
-    {% set css_class = "form-select" if field.type == "SelectField" else "form-control" %}
+    {% set css_class = "form-select" if field.type in ("SelectField", "SelectMultipleField") else "form-control" %}
     {% if field.errors %}
         {{ field(class=css_class ~ " is-invalid", **kwargs) }}
         <ul class="list-unstyled text-danger small mt-1 mb-0">
