@@ -25,6 +25,7 @@ def create_app(config_name: str = os.environ.get("FLASK_CONFIG", "development"))
     db.init_app(app)
     migrate.init_app(app, db)
 
+    from . import models
     from .views import main_bp
     from .users import user_bp
     from .products import product_bp
