@@ -11,7 +11,7 @@
         <div class="card-body">
             <h1 class="card-title h3">{{ post.title }}</h1>
             <p class="text-secondary small mb-1">
-                Автор: {{ post.author or "Anonymous" }} |
+                Автор: {{ post.user.username if post.user else "Anonymous" }} |
                 Категорія: {{ post.category or "—" }} |
                 {{ post.posted.strftime("%d.%m.%Y %H:%M") }}
             </p>

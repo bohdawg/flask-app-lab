@@ -69,20 +69,12 @@ class PostTestCase(unittest.TestCase):
         self.assertEqual(posts[0].category, "tech")
         self.assertTrue(posts[0].is_active)
         self.assertEqual(posts[0].posted, datetime(2026, 11, 24, 12, 0))
-        self.assertEqual(posts[0].author, "Anonymous")
 
     def test_create_post_redirect(self):
         """Після створення - redirect на список (PRG)."""
         response = self.client.post(f"{PREFIX}/create", data=VALID_DATA)
         self.assertEqual(response.status_code, 302)
         self.assertTrue(response.headers["Location"].endswith(PREFIX))
-
-    def test_create_post_author_from_session(self):
-        """Автор поста - користувач із сесії."""
-        with self.client.session_transaction() as sess:
-            sess["username"] = "user1"
-        self.client.post(f"{PREFIX}/create", data=VALID_DATA)
-        self.assertEqual(self.get_posts()[0].author, "user1")
 
     def test_create_post_invalid(self):
         """Занадто короткий заголовок: помилка, пост не збережено."""
@@ -127,12 +119,11 @@ class PostTestCase(unittest.TestCase):
     # --- US03: перегляд поста ---
     def test_view_post_detail(self):
         """GET /post/<id>: повна інформація про пост."""
-        post_id = self.create_post(title="Detailed post", content="Full content", author="Alice")
+        post_id = self.create_post(title="Detailed post", content="Full content")
         response = self.client.get(f"{PREFIX}/{post_id}")
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Detailed post", response.data)
         self.assertIn(b"Full content", response.data)
-        self.assertIn(b"Alice", response.data)
         self.assertIn(b"tech", response.data)
 
     # --- US04: редагування поста ---

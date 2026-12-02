@@ -1,4 +1,4 @@
-from flask import render_template, request, redirect, url_for, flash, session
+from flask import render_template, request, redirect, url_for, flash
 from app import db
 from . import post_bp
 from .forms import PostForm
@@ -19,8 +19,7 @@ def add_post():
             content=form.content.data,
             is_active=form.is_active.data,
             posted=form.publish_date.data,
-            category=form.category.data,
-            author=session.get("username", "Anonymous")
+            category=form.category.data
         )
         db.session.add(new_post)
         db.session.commit()
